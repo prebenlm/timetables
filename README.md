@@ -8,6 +8,14 @@ Open `index.html` in a browser for local preview. The timetable data is embedded
 
 [Open the live site](https://prebenlm.github.io/timetables/). GitHub Pages publishes the root of the `main` branch. Push a tested update to `main` to deploy it.
 
+## Replay yesterday’s trains
+
+[Yesterday’s trains](replay.html) loads the previous day in Europe/Oslo directly from Entur for RE11, RX11, F4, L4 and R40. To preview locally, run `python3 -m http.server 8000` and open `http://localhost:8000/replay.html`. The page uses browser modules and needs an HTTP origin and access to Entur.
+
+The replay compares the aimed timetable and reported stop times in [Entur’s Realtime Archive](https://realtime-archive.entur.org/). It uses actual arrival and departure fields and explicit whole-journey or stop cancellations. The archive can omit trains removed from the timetable ahead of time, so the replay covers the journeys Entur archived. Replacement buses appear in the stop-time selector. A recorded train moves between stops only when both ends of that leg have reported times.
+
+The archive endpoint is the one used by Entur’s explorer. The page retrieves one line at a time, batches journey queries, and keeps results in memory for the visit. No scheduled job or credentials are required.
+
 ## Add a railway or comparison
 
 1. Choose the railway, service lines, endpoints, and dates for weekday, Saturday, and Sunday. Check for engineering work or replacement buses that affect whether those dates are comparable.

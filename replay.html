@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102f35">
+  <title>Yesterday’s trains · Train timetable comparison</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400..700&amp;family=Instrument+Serif&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="replay.css">
+  <script type="module" src="replay.mjs"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="shell">
+      <nav class="masthead" aria-label="Train timetable pages">
+        <a href="index.html">Timetable comparisons</a>
+        <a href="replay.html" aria-current="page">Yesterday’s trains</a>
+      </nav>
+      <h1>Yesterday’s trains</h1>
+      <p id="service-date" class="service-date"></p>
+
+      <section class="replay" aria-labelledby="replay-title">
+        <div class="replay-head">
+          <h2 id="replay-title">Journey replay</h2>
+          <label>Line
+            <select id="line">
+              <optgroup label="Vestfoldbanen">
+                <option value="RE11">RE11 · Vestfoldbanen</option>
+                <option value="RX11">RX11 · Vestfoldbanen express</option>
+              </optgroup>
+              <optgroup label="Bergensbanen">
+                <option value="F4">F4 · Bergen–Oslo</option>
+                <option value="L4">L4 · Bergen–Arna</option>
+                <option value="R40">R40 · Vossebanen</option>
+              </optgroup>
+            </select>
+          </label>
+        </div>
+        <p id="loading" role="status">Loading the Entur archive…</p>
+        <button type="button" id="retry" hidden>Try again</button>
+        <div id="player" hidden>
+          <div class="controls">
+            <button type="button" id="play">▶ Play</button>
+            <output id="clock" for="time"></output>
+            <input type="range" id="time" aria-label="Replay time in Norway">
+            <label>Speed
+              <select id="speed">
+                <option value="60">60×</option>
+                <option value="240" selected>240×</option>
+                <option value="720">720×</option>
+              </select>
+            </label>
+          </div>
+          <div class="diagram" id="diagram" aria-label="Train positions along the line">
+            <div class="diagram-labels" aria-hidden="true">
+              <span class="planned-label">Timetable</span>
+              <span class="recorded-label">Recorded</span>
+            </div>
+            <div class="rail">
+              <div class="tracks" aria-hidden="true"><i></i><i></i></div>
+              <ol class="stations" id="stations" aria-label="Stations on the diagram"></ol>
+              <div id="markers" class="markers"></div>
+            </div>
+          </div>
+          <div class="legend" aria-label="Replay legend">
+            <span><i class="key planned" aria-hidden="true"></i> Timetable</span>
+            <span><i class="key observed" aria-hidden="true"></i> Recorded</span>
+            <span><i class="key delayed" aria-hidden="true"></i> Delayed</span>
+            <span><i class="key cancelled" aria-hidden="true">×</i> Cancelled</span>
+          </div>
+          <div class="disruption-bar">
+            <button type="button" id="next">Next disruption</button>
+            <p id="disruption" aria-live="polite"></p>
+          </div>
+        </div>
+        <noscript><p>Enable JavaScript to load and replay yesterday’s train records.</p></noscript>
+      </section>
+    </div>
+  </header>
+  <main class="shell" id="details" hidden>
+    <p id="coverage"></p>
+    <section class="inspector" aria-labelledby="inspector-title">
+      <div class="inspector-head">
+        <h2 id="inspector-title">Stop times</h2>
+        <label>Train<select id="train"></select></label>
+      </div>
+      <p id="train-status" role="status"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scheduled and recorded stop times">
+        <table>
+          <thead>
+            <tr><th scope="col" rowspan="2">Station</th><th scope="colgroup" colspan="2">Timetable</th><th scope="colgroup" colspan="2">Recorded</th><th scope="col" rowspan="2" class="stop-status">Status</th></tr>
+            <tr><th scope="col">Arr.</th><th scope="col">Dep.</th><th scope="col">Arr.</th><th scope="col">Dep.</th></tr>
+          </thead>
+          <tbody id="stop-times"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer class="shell">
+    <p>Positions between stops are estimated from adjacent times. Recorded trains appear when the archive has usable timestamps. Cancellations appear at their scheduled times. Trains removed before any archive update may be missing.</p>
+    <p>Timetable and recorded times come from <a href="https://realtime-archive.entur.org/">Entur’s Realtime Archive</a> under <a href="https://data.norge.no/nlod/en/2.0">NLOD 2.0</a>. All times are Norwegian local time. A +1 after a time means the following day.</p>
+  </footer>
+</body>
+</html>

@@ -29,6 +29,7 @@ h1, h2, h3, p { margin: 0; }
 .hero { color: #fff; background: var(--deep); overflow: hidden; }
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 0; border-bottom: 1px solid #ffffff29; color: #e0eeeb; }
 .brand { display: flex; gap: 13px; align-items: center; font-weight: 700; }
+.replay-link { font-size: .87rem; font-weight: 650; color: var(--accent); white-space: nowrap; }
 .brand-icon { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid #c3ebaa70; border-radius: 8px; }
 .brand-icon::before { content: ""; width: 11px; height: 13px; border-inline: 2px solid var(--accent); transform: skew(-18deg); background: repeating-linear-gradient(0deg, transparent 0 3px, var(--accent) 3px 4px); }
 body[data-railway="bergensbanen"] { --deep: #182d3b; --diagram-background: #132634; }
@@ -316,6 +317,7 @@ thead th { background: #f0f5f1; border-top: 1px solid var(--edge); border-bottom
         <a href="#vestfoldbanen" aria-current="page">Vestfoldbanen</a>
         <a href="#bergensbanen">Bergensbanen</a>
       </nav>
+      <a id="replay-link" class="replay-link" href="replay.html">Yesterday’s trains</a>
     </div>
     <div class="hero-main">
       <div>
@@ -1344,6 +1346,7 @@ function selectRailway(id) {
   data = schedules[id];
   names = data.names;
   document.body.dataset.railway = id;
+  get("replay-link").href = id === "bergensbanen" ? "replay.html?line=F4" : "replay.html";
   document.title = railway.title + " · December 2026 timetable change";
   get("railway-name").textContent = railway.title;
   get("railway-description").textContent = railway.description;
