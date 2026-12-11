@@ -46,8 +46,10 @@ body[data-railway^="ostfoldbanen"] { --deep: #22382d; --diagram-background: #182
 h1 { margin: 7px 0 10px; font: 400 clamp(4.1rem, 7.4vw, 7rem)/.9 var(--serif); letter-spacing: -.025em; }
 .deck { max-width: 38em; color: #d0e4e0; font-size: clamp(1rem, 1.6vw, 1.12rem); }
 .period { min-width: 325px; }
-.year-field { display: flex; gap: 12px; align-items: center; margin-bottom: 9px; color: #dcece7; font-size: .87rem; font-weight: 650; }
-.hero .year-field select { min-height: 34px; background-color: #fff; color: var(--deep); }
+.timetable-pickers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 9px; }
+.timetable-pickers > div { display: grid; min-width: 0; gap: 4px; }
+.timetable-pickers label { color: #dcece7; font-size: .87rem; font-weight: 650; }
+.timetable-pickers select { width: 100%; min-width: 0; min-height: 36px; font-size: .82rem; }
 .year-status { margin-bottom: 9px; color: #dcece7; font-size: .87rem; }
 .period-switch { display: flex; gap: 5px; padding: 4px; border: 1px solid #ffffff31; border-radius: 10px; margin-bottom: 9px; background: #ffffff08; }
 .period-switch button { flex: 1; padding: 6px 8px; border: 0; border-radius: 6px; color: #dcece7; background: transparent; font-size: .87rem; font-weight: 650; }
@@ -351,13 +353,10 @@ thead th { background: #f0f5f1; border-top: 1px solid var(--edge); border-bottom
         <p class="deck" id="railway-description"></p>
       </div>
       <div class="period">
-        <label class="year-field">Timetable change year
-          <select id="comparison-year" aria-describedby="year-status">
-            <option value="2026">2026</option>
-            <option value="2025">2025</option>
-            <option value="2024">2024</option>
-          </select>
-        </label>
+        <div class="timetable-pickers">
+          <div><label for="timetable-from">Baseline timetable</label><select id="timetable-from" aria-describedby="year-status"></select></div>
+          <div><label for="timetable-to">Compare with</label><select id="timetable-to" aria-describedby="year-status"></select></div>
+        </div>
         <p class="year-status" id="year-status" role="status" hidden></p>
         <nav class="period-switch" id="periods" aria-label="Day of week comparison">
           <button type="button" data-period="weekday" aria-pressed="true">Weekday</button>
@@ -403,8 +402,8 @@ thead th { background: #f0f5f1; border-top: 1px solid var(--edge); border-bottom
       </div>
       <div class="simulation-footer">
         <div id="line-keys" style="display: contents"></div>
-        <span class="simulation-key"><i class="key-new" aria-hidden="true"></i> New timetable</span>
-        <span class="simulation-key"><i class="key-ghost" aria-hidden="true"></i> Previous timetable</span>
+        <span class="simulation-key"><i class="key-new" aria-hidden="true"></i> <span id="solid-timetable">New timetable</span></span>
+        <span class="simulation-key"><i class="key-ghost" aria-hidden="true"></i> <span id="ghost-timetable">Previous timetable</span></span>
         <span class="simulation-key"><i class="key-shared" aria-hidden="true">=</i> Same times at both stops</span>
         <span class="simulation-key"><i class="key-skip" aria-hidden="true">⇉</i> Skips next shown station</span>
         <span>Positions between stops are estimated.</span>
@@ -445,7 +444,7 @@ thead th { background: #f0f5f1; border-top: 1px solid var(--edge); border-bottom
         <div class="map-caption">
           <p id="map-caption"></p>
           <div class="legend" aria-label="Change map legend">
-            <span><i class="sample earlier">−</i> <span id="minus-label">Earlier</span></span><span><i class="sample later">+</i> <span id="plus-label">Later</span></span><span><i class="sample same">0</i> Same</span><span data-clock-legend><i class="sample one-day">B</i> Before only</span><span data-clock-legend><i class="sample one-day">A</i> After only</span>
+            <span><i class="sample earlier">−</i> <span id="minus-label">Earlier</span></span><span><i class="sample later">+</i> <span id="plus-label">Later</span></span><span><i class="sample same">0</i> Same</span><span data-clock-legend id="baseline-only"><i class="sample one-day">B</i> <span>Before only</span></span><span data-clock-legend id="comparison-only"><i class="sample one-day">A</i> <span>After only</span></span>
           </div>
         </div>
         <details class="dwell-summary" id="dwell-summary" open hidden>
@@ -469,7 +468,7 @@ thead th { background: #f0f5f1; border-top: 1px solid var(--edge); border-bottom
   <section class="notes" aria-label="Method and sources">
     <div>
       <h2>How to read the comparison</h2>
-      <p>Times are scheduled in local time. A +1 beside a clock time means the train calls after midnight on the next calendar day. A dash means there is no scheduled time for that station or event. Trains are paired by line and train number. Before-only and after-only labels apply to a train number or an individual stop time.</p>
+      <p>Times are scheduled in local time. A +1 beside a clock time means the train calls after midnight on the next calendar day. A dash means there is no scheduled time for that station or event. Trains are paired by line and train number. A train or stop time can appear in only one of the two timetables.</p>
       <p class="license">The stop-time change map shows a dash when an arrival or departure is missing on either date. This includes terminals and calls with only one published time.</p>
     </div>
     <div>
@@ -500,14 +499,21 @@ const schedules = {
   ...JSON.parse(document.getElementById("data").textContent),
   ...JSON.parse(document.getElementById("ostfold-data").textContent)
 };
-const changeYears = {
-  "2026": { date: "2026-12-13", notice: "https://www.vy.no/trafikk/ruteendringer" },
-  "2025": { date: "2025-12-14", notice: "https://www.vy.no/vygruppen/presse-og-nyheter/2025/3415302", file: "timetable-2025.js" },
-  "2024": { date: "2024-12-15", notice: "https://www.vy.no/nn/vygruppen/presse-og-nyhende/2024/3349109", file: "timetable-2024.js" }
+const timetableChanges = {
+  "2026": { label: "Dec 2026", title: "December 2026 timetable change", date: "2026-12-13", notice: ["Vy’s December 2026 timetable change", "https://www.vy.no/trafikk/ruteendringer"] },
+  "2025": { label: "Dec 2025", title: "December 2025 timetable change", date: "2025-12-14", notice: ["Vy’s December 2025 timetable change", "https://www.vy.no/vygruppen/presse-og-nyheter/2025/3415302"], file: "timetable-2025.js" },
+  "2025-08": { label: "Aug 2025", title: "Drammen reopening", date: "2025-08-31", notice: ["Bane NOR’s Drammen reopening", "https://orv-banenor-no.banenor.no/prosjekter/alle-prosjekter/nytt-dobbeltspor-drammen-kobbervikdalen/2025/togtrafikken-er-i-gang-pa-nye-drammen-stasjon/"], file: "timetable-2025-08.js", railway: "vestfoldbanen", fallback: "2025" },
+  "2024": { label: "Dec 2024", title: "December 2024 timetable change", date: "2024-12-15", notice: ["Vy’s December 2024 timetable change", "https://www.vy.no/nn/vygruppen/presse-og-nyhende/2024/3349109"], file: "timetable-2024.js" }
 };
-const defaultYear = "2026";
+const defaultChange = "2026";
+const timetableChoices = Object.fromEntries(Object.keys(timetableChanges)
+  .sort((a, b) => timetableChanges[b].date.localeCompare(timetableChanges[a].date)).flatMap(change =>
+  ["before", "after"].map((side, index) => [change + "-" + side, {
+    change, index, label: (index ? "After " : "Before ") + timetableChanges[change].label
+  }])
+));
 const archiveLoads = new Map();
-window.timetableArchive = {};
+window.timetableArchive = { [defaultChange]: schedules };
 const ostfoldSources = [
   ["Vy timetables", "https://www.vy.no/trafikk/rutetider"],
   ["Vy service reductions", "https://www.vy.no/aktuelt/faerre-tog-i-trafikk-pa-ostlandet-fra-2-november-2026"],
@@ -517,7 +523,7 @@ const ostfoldArchive = "Archived dates use Entur GTFS. The after timetable uses 
 const railways = {
   vestfoldbanen: {
     title: "Vestfoldbanen",
-    description: "Compare RE11 and RX11 between Skien and Eidsvoll before and after the timetable change.",
+    description: "Compare RE11 and RX11 between Skien and Eidsvoll.",
     lines: { RE11: "RE11", RX11: "RX11" },
     sections: { vestfold: ["Skien–Drammen", "SKN", "DRM"], east: ["Drammen–Eidsvoll", "DRM", "EVL"], all: ["Full journey"] },
     diagramSections: ["vestfold", "east"], explorerSections: ["vestfold", "all"],
@@ -533,7 +539,7 @@ const railways = {
   },
   bergensbanen: {
     title: "Bergensbanen",
-    description: "Compare L4 local, R40 regional and F4 long-distance trains before and after the timetable change.",
+    description: "Compare L4 local, R40 regional and F4 long-distance trains.",
     lines: { L4: "L4 Local", R40: "R40 Regional", F4: "F4 Long-distance" },
     sections: {
       west: ["Bergen–Voss", "BRG", "VOS"], local: ["Bergen–Arna", "BRG", "ARN"],
@@ -585,8 +591,8 @@ const railways = {
 };
 const stopTime = 3;
 let railwayId, railway, data, names, service, byKey, dates, stationsInService;
-let comparisonYear = defaultYear;
-let yearSchedules = schedules;
+let timetableSides, activeChoices, pairedChange, sideLabels;
+let selectedDays, stationsBySide;
 const get = id => document.getElementById(id);
 const ui = Object.fromEntries([
   "direction", "line", "scope", "station", "train", "views", "events", "explorer", "selection",
@@ -607,18 +613,24 @@ function formatDate(date, options) {
 
 function setPeriod(period) {
   state.period = period;
-  const comparison = data.comparisons[period];
-  dates = comparison.indexes.map(index => data.dates[index]);
-  service = Object.entries(data.trains).flatMap(([key, trip]) => {
-    const days = comparison.indexes.map(index => trip.days[index]);
+  selectedDays = timetableSides.map(({ change, index, schedule }) => {
+    const comparison = schedule.comparisons[period];
+    return { change, schedule, comparison, dayIndex: comparison.indexes[index], source: comparison.sources?.[index] };
+  });
+  dates = selectedDays.map(({ schedule, dayIndex }) => schedule.dates[dayIndex]);
+  const trainKeys = new Set(timetableSides.flatMap(({ schedule }) => Object.keys(schedule.trains)));
+  service = [...trainKeys].flatMap(key => {
+    const trips = selectedDays.map(({ schedule }) => schedule.trains[key]);
+    const days = selectedDays.map(({ dayIndex }, side) => trips[side]?.days[dayIndex] ?? null);
     if (!days.some(Boolean)) return [];
     return [{
-      ...trip, key, days,
+      ...(days[0] ? trips[0] : trips[1]), key, days,
       byStation: days.map(day => new Map(day?.stops.map(stop => [stop[0], stop])))
     }];
   });
   byKey = new Map(service.map(trip => [trip.key, trip]));
-  const stationIds = new Set(service.flatMap(trip => trip.byStation.flatMap(stops => [...stops.keys()])));
+  stationsBySide = selectedDays.map((_, index) => new Set(service.flatMap(trip => [...trip.byStation[index].keys()])));
+  const stationIds = new Set(stationsBySide.flatMap(stations => [...stations]));
   stationsInService = data.main.filter(station => stationIds.has(station));
   if (!stationIds.has(state.station)) {
     const alternate = railway.historicalStop?.find(station => stationIds.has(station));
@@ -631,17 +643,17 @@ function setPeriod(period) {
   optionList(ui.line, lineOptions, state.line);
   optionList(get("simulation-line"), lineOptions, available.has(animationLine) ? animationLine : "both");
   renderLineKeys(available);
-  get("before-day").textContent = "Before · " + formatDate(dates[0], { weekday: "long" });
-  get("after-day").textContent = "After · " + formatDate(dates[1], { weekday: "long" });
+  get("before-day").textContent = sideLabels[0] + " · " + formatDate(dates[0], { weekday: "long" });
+  get("after-day").textContent = sideLabels[1] + " · " + formatDate(dates[1], { weekday: "long" });
   const crossYear = dates[0].slice(0, 4) !== dates[1].slice(0, 4);
   const dateFormat = { day: "numeric", month: "long", year: crossYear ? "numeric" : undefined };
   get("date-compare").classList.toggle("cross-year", crossYear);
   get("before-date").textContent = formatDate(dates[0], dateFormat);
   get("after-date").textContent = formatDate(dates[1], dateFormat);
-  const note = comparison.note ?? replacementNote();
+  const note = (pairedChange ? selectedDays[0].comparison.note : null) ?? replacementNote();
   get("period-note").textContent = note;
   get("period-note").hidden = !note;
-  renderSources(comparison);
+  renderSources();
   for (const button of get("periods").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.dataset.period === period));
   }
@@ -739,7 +751,7 @@ function buildSimulation() {
     button.append(fullId, shortId);
     button.hidden = true;
     const name = day.label + " · " + routeName(day);
-    const label = trip.line + " " + name + " · " + (ghost ? "Previous timetable" : "New timetable");
+    const label = trip.line + " " + name + " · " + get(ghost ? "ghost-timetable" : "solid-timetable").textContent;
     button.title = label;
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-pressed", "false");
@@ -793,7 +805,8 @@ function nextSkippedStation(journey, position) {
   const ahead = simulation.stationOrder[direction].find(stop => (stop.position - position.position) * sign > epsilon);
   if (!ahead || (position.next.position - ahead.position) * sign <= epsilon) return null;
   const [previousStation, currentStation] = railway.historicalStop ?? [];
-  return ahead.station === currentStation && journey.ghost && stationsInService.includes(previousStation)
+  const stopsOnThisSide = stationsBySide[journey.ghost ? 0 : 1];
+  return ahead.station === currentStation && stopsOnThisSide.has(previousStation) && !stopsOnThisSide.has(currentStation)
     ? previousStation : ahead.station;
 }
 
@@ -957,8 +970,8 @@ function renderTrainInspector(selection) {
   const content = '<div class="train-inspector-head"><strong>' + lineTag(trip) +
     journey.name + '</strong><span class="inspector-status">' + status +
     '</span><button type="button" data-train="' + trip.key + '">Full train times</button></div>' +
-    '<table class="inspector-table"><caption class="sr-only">Selected train times before and after</caption><thead>' +
-    '<tr><th scope="col">Station</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' +
+    '<table class="inspector-table"><caption class="sr-only">Selected train times in both timetables</caption><thead>' +
+    '<tr><th scope="col">Station</th><th scope="col">' + sideLabels[0] + '</th><th scope="col">' + sideLabels[1] + '</th></tr></thead><tbody>' +
     rows + "</tbody></table>";
   if (inspector.innerHTML !== content) inspector.innerHTML = content;
 }
@@ -1021,8 +1034,8 @@ document.addEventListener("visibilitychange", () => {
 
 function compare(before, after) {
   if (before == null && after == null) return null;
-  if (before == null) return { kind: "one-day", short: "A", label: "After only" };
-  if (after == null) return { kind: "one-day", short: "B", label: "Before only" };
+  if (before == null) return { kind: "one-day", short: sideLabels[1][0], label: sideLabels[1] + " only" };
+  if (after == null) return { kind: "one-day", short: sideLabels[0][0], label: sideLabels[0] + " only" };
   const delta = (after - before) / 60;
   if (!delta) return { kind: "same", short: "0", label: "Same time" };
   const sign = delta < 0 ? "−" : "+";
@@ -1091,19 +1104,17 @@ function trainButton(trip) {
 }
 
 function busRun(trip, index) {
-  return data.replacements?.[dates[index]]?.[trip.key];
+  return selectedDays[index].schedule.replacements?.[dates[index]]?.[trip.key];
 }
 
 function replacementNote() {
-  const buses = Object.values(data.replacements?.[dates[0]] ?? {});
-  if (!buses.length) return "";
-  const departures = buses.sort((a, b) => a.stops[0][2] - b.stops[0][2]).map(run => {
-    const [origin, , departure] = run.stops[0];
-    return "F4 " + run.label.replace(/^BUS-/, "") + " from " + names[origin] + " at " + clock(departure);
-  });
-  const [before, after] = dates.map(date => formatDate(date, { day: "numeric", month: "long" }));
-  return "On " + before + ", " + departures.join(" and ") +
-    " ran by bus. On " + after + ", the same departures run by train.";
+  return selectedDays.flatMap(({ schedule }, index) => {
+    const buses = Object.values(schedule.replacements?.[dates[index]] ?? {});
+    if (!buses.length) return [];
+    const date = formatDate(dates[index], { day: "numeric", month: "long", year: "numeric" });
+    return ["Entur lists " + buses.length + " scheduled replacement " +
+      (buses.length === 1 ? "bus" : "buses") + " on " + date + "."];
+  }).join(" ");
 }
 
 function lineHighlights() {
@@ -1118,8 +1129,8 @@ function lineHighlights() {
     const afterOnly = trains.length - counts[0] - returning;
     const changes = [
       retimed ? retimed + " retimed" : "",
-      beforeOnly ? beforeOnly + " before only" : "",
-      afterOnly ? afterOnly + " after only" : "",
+      beforeOnly ? beforeOnly + " " + sideLabels[0].toLowerCase() + " only" : "",
+      afterOnly ? afterOnly + " " + sideLabels[1].toLowerCase() + " only" : "",
       returning ? returning + " returned to rail" : ""
     ].filter(Boolean);
     return [[label, counts.join(" → "), changes.join(" · ") || "Same times on both dates"]];
@@ -1160,7 +1171,7 @@ function vestfoldHighlights() {
 }
 
 function highlights() {
-  const values = railwayId === "vestfoldbanen" && comparisonYear === defaultYear ? vestfoldHighlights() : lineHighlights();
+  const values = railwayId === "vestfoldbanen" && pairedChange === defaultChange ? vestfoldHighlights() : lineHighlights();
   const container = get("highlights");
   container.classList.toggle("ostfold-stats", Boolean(railway.branch));
   container.style.setProperty("--stat-columns", values.length === 4 ? 4 : Math.min(values.length, 3));
@@ -1243,10 +1254,11 @@ function renderMap(trains, stations) {
   }).join("") + "</tr>").join("");
   const measure = showStopTime ? "Stop time" : state.event === 1 ? "Arrival" : "Departure";
   table.innerHTML = '<caption class="sr-only">' + measure +
-    " differences in minutes, after compared with before</caption>" + head + "<tbody>" +
+    " differences in minutes, " + sideLabels[1].toLowerCase() + " compared with " + sideLabels[0].toLowerCase() + "</caption>" + head + "<tbody>" +
     (body || '<tr><td class="map-empty" colspan="' + (stations.length + 1) + '">No matching trains for this selection.</td></tr>') + "</tbody>";
   const counts = dates.map((_, index) => trains.filter(trip => trip.days[index]).length);
-  ui["map-caption"].textContent = counts[0] + " before · " + counts[1] + " after · Select a cell for " +
+  ui["map-caption"].textContent = counts[0] + " " + sideLabels[0].toLowerCase() + " · " +
+    counts[1] + " " + sideLabels[1].toLowerCase() + " · Select a cell for " +
     (showStopTime ? "durations" : "times");
   get("minus-label").textContent = showStopTime ? "Shorter" : "Earlier";
   get("plus-label").textContent = showStopTime ? "Longer" : "Later";
@@ -1301,8 +1313,8 @@ function renderSelection() {
   const format = state.event === stopTime ? duration : clock;
   ui["map-table"].querySelector('[data-key="' + key + '"][data-stop="' + station + '"]')?.setAttribute("aria-pressed", "true");
   ui.selection.innerHTML = "<strong>" + lineTag(trip) + trip.number + " · " + names[station] +
-    '</strong><span class="selection-time"><small>Before</small>' + format(before) +
-    '</span><span class="selection-time"><small>After</small>' + format(after) + '</span><span class="pill ' +
+    '</strong><span class="selection-time"><small>' + sideLabels[0] + '</small>' + format(before) +
+    '</span><span class="selection-time"><small>' + sideLabels[1] + '</small>' + format(after) + '</span><span class="pill ' +
     diff.kind + '">' + diff.label + '</span><button type="button" data-train="' + key + '">Full train times</button>';
 }
 
@@ -1310,7 +1322,8 @@ function detailHeader(first) {
   const measures = state.event === stopTime ? ["Arrival", "Departure", "Stop time"] : ["Arrival", "Departure"];
   return '<thead><tr><th scope="col">' + first + "</th>" + measures.flatMap(event => dates.map(date =>
     '<th scope="col">' + event + "<small>" + formatDate(date, {
-      weekday: "short", day: "numeric", month: "short"
+      weekday: "short", day: "numeric", month: "short",
+      year: dates[0].slice(0, 4) !== dates[1].slice(0, 4) ? "numeric" : undefined
     }) + "</small></th>"
   )).join("") + "</tr></thead>";
 }
@@ -1339,7 +1352,8 @@ function renderStation(trains) {
     return time(a) - time(b);
   });
   const counts = dates.map((_, index) => calling.filter(trip => trip.byStation[index].has(stop)).length);
-  ui["detail-summary"].textContent = names[stop] + " · " + counts[0] + " trains before · " + counts[1] + " trains after";
+  ui["detail-summary"].textContent = names[stop] + " · " + counts[0] + " " + sideLabels[0].toLowerCase() +
+    " · " + counts[1] + " " + sideLabels[1].toLowerCase();
   const rows = calling.map(trip => '<tr><th scope="row">' + trainButton(trip) + "</th>" +
     detailCells(trip, stop) + "</tr>").join("");
   const columns = state.event === stopTime ? 7 : 5;
@@ -1357,7 +1371,7 @@ function renderTrain(trip) {
       clock(bus.stops.at(-1)[1]).replace(/<[^>]*>/g, "") : routeName(day);
   });
   ui["detail-summary"].textContent = labels[0] === labels[1] ? labels[0] :
-    "Before · " + labels[0] + " / After · " + labels[1];
+    sideLabels[0] + " · " + labels[0] + " / " + sideLabels[1] + " · " + labels[1];
   const list = trip.direction === "out" ? stationsInService : [...stationsInService].reverse();
   const stops = list.filter(stop => trip.byStation.some(day => day.has(stop)));
   ui["detail-table"].innerHTML = detailHeader("Station") + "<tbody>" + stops.map(stop =>
@@ -1431,17 +1445,20 @@ function renderLineKeys(available) {
   ).join("");
 }
 
-function renderSources(comparison) {
-  const historical = comparisonYear !== defaultYear;
-  const usesArchive = historical || state.period === "sunday" || comparison.archive;
-  const [before, after] = comparison.sources ?? [];
+function renderSources() {
+  const changeIds = [...new Set(selectedDays.map(({ change }) => change))];
+  const usesArchive = selectedDays.some(({ change, comparison, source }) =>
+    change !== defaultChange || source || comparison.archive || state.period === "sunday");
   const sources = [
     ["Entur open timetable data", "https://developer.entur.no/open-data/timetable"],
-    ["Vy timetable change", changeYears[comparisonYear].notice],
-    ...(historical ? [] : railway.sources),
+    ...changeIds.map(change => timetableChanges[change].notice),
+    ...(changeIds.includes(defaultChange) ? railway.sources : []),
     ...(usesArchive ? [["Historical Entur feed", "https://mobilitydatabase.org/feeds/gtfs/mdb-1078", "sunday-source"]] : []),
-    ...(before ? [[before === after ? "Timetable snapshot (GTFS ZIP)" : "Before snapshot (GTFS ZIP)", before]] : []),
-    ...(after && after !== before ? [["After snapshot (GTFS ZIP)", after]] : [])
+    ...selectedDays.flatMap(({ source }, index) => {
+      if (!source) return [];
+      if (source === selectedDays[1 - index].source) return index ? [] : [["Timetable snapshot (GTFS ZIP)", source]];
+      return [[sideLabels[index] + " snapshot (GTFS ZIP)", source]];
+    })
   ];
   get("sources").replaceChildren(...sources.map(([label, url, id]) => {
     const link = document.createElement("a");
@@ -1451,23 +1468,43 @@ function renderSources(comparison) {
     return link;
   }));
   const method = get("sunday-method");
-  method.textContent = historical
-    ? "Entur’s archived GTFS can publish the same clock time for arrival and departure at intermediate stops. Along this section, a train’s first or last displayed stop may be part of a longer journey."
-    : railway.sundayMethod;
+  method.textContent = pairedChange === defaultChange ? railway.sundayMethod
+    : "Entur’s archived GTFS can publish the same clock time for arrival and departure at intermediate stops. Along this section, a train’s first or last displayed stop may be part of a longer journey.";
   method.hidden = !usesArchive;
-  get("coverage").textContent = data.coverage ?? railway.coverage;
+  get("coverage").textContent = timetableSides.find(({ schedule }) => schedule.coverage)?.schedule.coverage ?? railway.coverage;
 }
 
-function selectRailway(id) {
-  if (railwayId === id && data === yearSchedules[id]) return;
+function showComparison(id, picks) {
+  if (railwayId === id && activeChoices?.every((value, index) => value === picks[index])) return;
   const railwayChanged = railwayId !== id;
   railwayId = id;
   railway = railways[id];
-  data = yearSchedules[id];
-  names = data.names;
-  const changeDate = formatDate(changeYears[comparisonYear].date, { day: "numeric", month: "long", year: "numeric" });
-  document.title = [railway.title, railway.branch, comparisonYear + " timetable change"].filter(Boolean).join(" · ");
-  get("change-date").textContent = "Timetable change · " + changeDate;
+  activeChoices = picks;
+  timetableSides = picks.map(value => {
+    const { change, index } = timetableChoices[value];
+    return { change, index, schedule: window.timetableArchive[change][id] };
+  });
+  const [baseline, comparison] = timetableSides;
+  pairedChange = baseline.change === comparison.change && baseline.index === 0 && comparison.index === 1
+    ? baseline.change : null;
+  sideLabels = pairedChange ? ["Before", "After"] : ["Baseline", "Comparison"];
+  ["baseline-only", "comparison-only"].forEach((id, index) => {
+    const legend = get(id);
+    legend.querySelector("i").textContent = sideLabels[index][0];
+    legend.querySelector("span").textContent = sideLabels[index] + " only";
+  });
+  get("ghost-timetable").textContent = pairedChange ? "Previous timetable" : "Baseline timetable";
+  get("solid-timetable").textContent = pairedChange ? "New timetable" : "Comparison timetable";
+  data = baseline.schedule;
+  names = { ...baseline.schedule.names, ...comparison.schedule.names };
+  const change = timetableChanges[pairedChange];
+  document.title = [railway.title, railway.branch, change?.title ?? "Timetable comparison"].filter(Boolean).join(" · ");
+  const changeDate = get("change-date");
+  changeDate.hidden = !change;
+  if (change) {
+    changeDate.textContent = (pairedChange === "2025-08" ? change.title : "Timetable change") + " · " +
+      formatDate(change.date, { day: "numeric", month: "long", year: "numeric" });
+  }
   if (simulation.frame != null) setSimulationPlaying(false);
   if (!railwayChanged) {
     setPeriod(state.period);
@@ -1511,15 +1548,14 @@ function selectRailway(id) {
   setPeriod(state.period);
 }
 
-function loadYear(year) {
-  if (year === defaultYear) return Promise.resolve(schedules);
-  if (!archiveLoads.has(year)) {
+function loadArchive(change) {
+  if (!archiveLoads.has(change)) {
     const load = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = changeYears[year].file;
+      script.src = timetableChanges[change].file;
       script.onload = () => {
         script.remove();
-        const archive = window.timetableArchive[year];
+        const archive = window.timetableArchive[change];
         if (archive) resolve(archive);
         else reject(new Error("Timetable data is missing"));
       };
@@ -1529,61 +1565,102 @@ function loadYear(year) {
       };
       document.head.append(script);
     }).catch(error => {
-      archiveLoads.delete(year);
+      archiveLoads.delete(change);
       throw error;
     });
-    archiveLoads.set(year, load);
+    archiveLoads.set(change, load);
   }
-  return archiveLoads.get(year);
+  return archiveLoads.get(change);
 }
 
-let yearRequest = 0;
-async function selectYear(year, updateUrl = true) {
-  const request = ++yearRequest;
-  const select = get("comparison-year");
-  const status = get("year-status");
-  select.value = year;
-  status.textContent = "Loading " + year + " timetables…";
-  status.hidden = year === comparisonYear;
-  let loaded;
-  try {
-    loaded = await loadYear(year);
-  } catch {
-    if (request !== yearRequest) return;
-    select.value = comparisonYear;
-    status.textContent = "Could not load the " + year + " timetables. Select the year to retry.";
-    status.hidden = false;
-    return;
-  }
-  if (request !== yearRequest) return;
-  status.hidden = true;
-  comparisonYear = year;
-  yearSchedules = loaded;
-  if (updateUrl && location.protocol !== "file:") {
-    const url = new URL(location.href);
-    if (year === defaultYear) url.searchParams.delete("year");
-    else url.searchParams.set("year", year);
-    if (url.href !== location.href) history.replaceState(null, "", url);
-  }
-  readRailway();
-}
-
-function readRailway() {
+function railwayFromHash() {
   const hash = location.hash.slice(1);
   const id = hash === "ostfoldbanen" ? "ostfoldbanen-vestre" : hash;
-  selectRailway(Object.hasOwn(railways, id) ? id : "vestfoldbanen");
+  return Object.hasOwn(railways, id) ? id : "vestfoldbanen";
 }
 
-window.addEventListener("hashchange", readRailway);
-get("comparison-year").addEventListener("change", event => selectYear(event.target.value));
-readRailway();
-function readYear() {
-  const linkedYear = new URLSearchParams(location.search).get("year");
-  const year = Object.hasOwn(changeYears, linkedYear) ? linkedYear : defaultYear;
-  if (year !== comparisonYear) selectYear(year, false);
+const pickers = [get("timetable-from"), get("timetable-to")];
+const defaultChoices = [defaultChange + "-before", defaultChange + "-after"];
+let requestedChoices = defaultChoices;
+let currentSearch = location.search;
+let comparisonRequest = 0;
+
+function renderPickers(id, choices) {
+  const options = Object.entries(timetableChoices).flatMap(([value, { change, label }]) => {
+    const railway = timetableChanges[change].railway;
+    return !railway || railway === id ? [[value, label]] : [];
+  });
+  pickers.forEach((select, index) => optionList(select, options, choices[index]));
 }
-if (location.protocol !== "file:") window.addEventListener("popstate", readYear);
-readYear();
+
+function writeComparisonUrl(picks) {
+  if (location.protocol === "file:") return;
+  const url = new URL(location.href);
+  ["year", "from", "to"].forEach(key => url.searchParams.delete(key));
+  if (pairedChange && pairedChange !== defaultChange) url.searchParams.set("year", pairedChange);
+  if (!pairedChange) {
+    url.searchParams.set("from", picks[0]);
+    url.searchParams.set("to", picks[1]);
+  }
+  if (url.href !== location.href) history.replaceState(null, "", url);
+  currentSearch = url.search;
+}
+
+async function selectComparison(values, updateUrl = false) {
+  const request = ++comparisonRequest;
+  const id = railwayFromHash();
+  const picks = values.map((value, side) => {
+    const { change, index } = timetableChoices[value];
+    const { railway, fallback } = timetableChanges[change];
+    if (!railway || railway === id) return value;
+    return fallback ? fallback + (index ? "-after" : "-before") : defaultChoices[side];
+  });
+  requestedChoices = picks;
+  renderPickers(id, picks);
+  const status = get("year-status");
+  const pending = [...new Set(picks.map(value => timetableChoices[value].change))]
+    .filter(change => !window.timetableArchive[change]);
+  if (pending.length) {
+    status.textContent = "Loading timetables…";
+    status.hidden = false;
+    try {
+      await Promise.all(pending.map(loadArchive));
+    } catch {
+      if (request !== comparisonRequest) return;
+      if (id !== railwayId) showComparison(id, defaultChoices);
+      requestedChoices = activeChoices;
+      renderPickers(id, activeChoices);
+      status.textContent = "Could not load the selected timetable. Select it again to retry.";
+      return;
+    }
+    if (request !== comparisonRequest) return;
+  }
+  status.hidden = true;
+  showComparison(id, picks);
+  if (updateUrl || picks.some((pick, index) => pick !== values[index])) writeComparisonUrl(picks);
+}
+
+function readComparisonUrl() {
+  const params = new URLSearchParams(location.search);
+  const linkedChange = params.get("year");
+  const change = Object.hasOwn(timetableChanges, linkedChange) ? linkedChange : defaultChange;
+  return ["from", "to"].map((key, index) => {
+    const value = params.get(key);
+    return Object.hasOwn(timetableChoices, value) ? value : change + (index ? "-after" : "-before");
+  });
+}
+
+function handleNavigation() {
+  const changedSearch = currentSearch !== location.search;
+  currentSearch = location.search;
+  selectComparison(changedSearch ? readComparisonUrl() : requestedChoices, !changedSearch);
+}
+
+window.addEventListener("hashchange", handleNavigation);
+window.addEventListener("popstate", handleNavigation);
+pickers.forEach(select => select.addEventListener("change", () => selectComparison(pickers.map(input => input.value), true)));
+selectComparison(defaultChoices);
+selectComparison(readComparisonUrl());
 </script>
 </body>
 </html>
