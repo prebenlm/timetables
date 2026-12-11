@@ -63,6 +63,10 @@ button:hover:not(:disabled), select:hover { border-color: var(--accent); }
 #selected-train-delay[data-status="delayed"] { color: var(--delay); }
 #selected-train-delay[data-status="cancelled"] { color: var(--cancel); }
 #selected-train-route, #selected-train-source { color: #cee2db; font-size: .81rem; }
+.estimate-inputs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr)); gap: 8px 24px; margin: 1px 0 0; padding-top: 8px; border-top: 1px solid #ffffff27; font-size: .81rem; }
+.estimate-inputs dt { font-weight: 700; }
+.estimate-inputs dd { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0 0; color: #cee2db; font-variant-numeric: tabular-nums; }
+.estimate-inputs .delayed { color: var(--delay); }
 .disruption-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 6px; }
 #disruption { font-size: .85rem; color: #f4dcc0; }
 main { margin-top: 18px; }

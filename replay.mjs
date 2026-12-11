@@ -11,15 +11,14 @@ const west = {
   L4: "Bergen|Arna",
   R40: "Bergen|Arna|Trengereid|Vaksdal|Stanghelle|Dale|Bolstadøyri|Evanger|Bulken|Voss|Gjerdåker|Ygre|Kløve|Urdland|Øyeflaten|Skiple|Reimegrend|Mjølfjell|Ljosanbotn|Ørneberget|Vieren|Upsete|Myrdal"
 };
-const eventTypes = [
-  {label: "arrival", planned: "plannedArrival", actual: "actualArrival"},
-  {label: "departure", planned: "plannedDeparture", actual: "actualDeparture"}
-];
+const arrivalEvent = {label: "arrival", planned: "plannedArrival", actual: "actualArrival"};
+const departureEvent = {label: "departure", planned: "plannedDeparture", actual: "actualDeparture"};
+const eventTypes = [arrivalEvent, departureEvent];
 const stopName = name => name.replace(/ stasjon$/i, "");
 const departure = train => train.firstDeparture ?? train.stops[0]?.plannedDeparture ?? train.stops[0]?.plannedArrival ?? null;
 const byTime = (a, b) => a.time - b.time;
 const cache = new Map();
-let request, frame, previousFrame, replay, time, lastJump, selected, recordedEvents, displayedSecond, previousDisruption;
+let request, frame, previousFrame, replay, time, lastJump, selected, recordedEvents, displayedSecond, previousDisruption, displayedEstimateLeg;
 
 $("service-date").textContent = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC", dateStyle: "full"
@@ -79,7 +78,7 @@ function timeline(train, actual) {
     if (at != null && until != null && at <= until) {
       const hold = at === until ? 30 : 0;
       segments.push({
-        from: at, to: until + hold, stop, event: stop[arrival] != null ? eventTypes[0] : eventTypes[1]
+        from: at, to: until + hold, stop, event: stop[arrival] != null ? arrivalEvent : departureEvent
       });
     }
     if (stop[departure] != null && next?.[arrival] != null && stop[departure] < next[arrival]) {
@@ -106,8 +105,8 @@ function offsetAt(stop, {planned, actual}) {
 function delayAt(segment, at) {
   const {stop, next, event, from, to} = segment;
   if (!next) return offsetAt(stop, event);
-  const start = offsetAt(stop, eventTypes[1]);
-  const end = offsetAt(next, eventTypes[0]);
+  const start = offsetAt(stop, departureEvent);
+  const end = offsetAt(next, arrivalEvent);
   if (at === from) return start;
   if (at === to) return end;
   if (start == null || end == null || next.plannedArrival < stop.plannedDeparture) return null;
@@ -240,8 +239,7 @@ function trainProgress(at) {
   if (last?.time === at) return recordedProgress(last);
   if (current?.next) {
     const delay = delayAt(current, at);
-    const leg = stopName(current.stop.name) + "–" + stopName(current.next.name);
-    if (delay != null) return {delay, source: "Estimated between stops · " + leg};
+    if (delay != null) return {delay, source: "Estimated between stops", estimateLeg: current};
   }
   if (current?.event) {
     return recordedProgress({stop: current.stop, event: current.event, time: current.from});
@@ -269,13 +267,35 @@ function trainProgress(at) {
 }
 
 function renderTrainProgress(at) {
-  const {delay, cancelled, label, source} = trainProgress(at);
+  const {delay, cancelled, label, source, estimateLeg} = trainProgress(at);
   const status = $("selected-train-delay");
   const text = cancelled ? "Cancelled" : label ?? timingLabel(delay);
   if (status.textContent !== text) status.textContent = text;
   status.dataset.status = cancelled ? "cancelled" : delay > 0 ? "delayed" : "";
   const note = $("selected-train-source");
   if (note.textContent !== source) note.textContent = source;
+  renderEstimateInputs(estimateLeg);
+}
+
+function renderEstimateInputs(leg) {
+  if (leg === displayedEstimateLeg) return;
+  displayedEstimateLeg = leg;
+  const inputs = $("estimate-inputs");
+  inputs.hidden = !leg;
+  if (!leg) return;
+  const events = [["Previous", leg.stop, departureEvent], ["Next", leg.next, arrivalEvent]];
+  inputs.replaceChildren(...events.map(([position, stop, event]) => {
+    const item = element("div");
+    const offset = offsetAt(stop, event);
+    const times = element("dd");
+    times.append(
+      element("span", "Scheduled " + clock(stop[event.planned])),
+      element("span", "Recorded " + clock(stop[event.actual])),
+      element("strong", timingLabel(offset), offset > 0 ? "delayed" : "")
+    );
+    item.append(element("dt", position + " " + event.label + " · " + stopName(stop.name)), times);
+    return item;
+  }));
 }
 
 function renderStops(train, activeIndex) {
