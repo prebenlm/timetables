@@ -2,6 +2,8 @@
 
 Compare scheduled arrivals, departures, and stop times on Vestfoldbanen, Bergensbanen, and both branches of Østfoldbanen. Use **Baseline timetable** and **Compare with** to pick either side of the December 2024, 2025, or 2026 change independently. Choose a weekday, Saturday, or Sunday to compare the corresponding service dates. Vestfoldbanen also offers the August 2025 Drammen reopening.
 
+Select a train on the diagram or in the timetable explorer to see each scheduled journey time, from departure at its origin to arrival at its destination. For services that continue beyond the displayed corridor, the journey time includes those additional stops. If the endpoints changed between timetables, the comparison flags the route change alongside the difference in total time.
+
 ## Open and publish
 
 Open `index.html` in a browser for local preview. The 2026 data is embedded in the page, and the browser loads each historical archive when selected. The timetable comparisons need no build step, backend, or Entur credentials. Use `?year=2024#ostfoldbanen-ostre` for a before-and-after comparison around a single change, or `?from=2024-after&to=2026-after#ostfoldbanen-ostre` for an independent pair.
@@ -35,7 +37,7 @@ The archive endpoint is the one used by Entur’s explorer. The page retrieves o
 
 1. Choose the railway, service lines, endpoints, and dates for weekday, Saturday, and Sunday. Check for engineering work or replacement buses that affect whether those dates are comparable.
 2. Use [Entur's open NeTEx and GTFS timetables](https://developer.entur.no/open-data/timetable). Save the relevant before and after snapshots outside the public repository, with their source URLs and download dates. The live feeds roll forward, so a past date may need an [archived GTFS feed](https://mobilitydatabase.org/feeds/gtfs/mdb-1078). Record any substitute date or incomplete coverage in the page.
-3. Keep shared route metadata in the `railways` configuration in `index.html`. The embedded 2026 data and the historical archives share the same data format. Each train call contains the station code, scheduled arrival, and scheduled departure. Times are seconds since local midnight, can exceed 86,400 for overnight calls, and use `null` for an unavailable event. Register an additional change in `timetableChanges`, or give an additional route a navigation link.
+3. Keep shared route metadata in the `railways` configuration in `index.html`. The embedded 2026 data and the historical archives share the same data format. Each train call contains the station code, scheduled arrival, and scheduled departure. For a journey displayed in part, `endpoints` stores the omitted origin as `[station name, departure]` and the omitted destination as `[station name, arrival]`, with `null` for an endpoint already in the displayed calls. Times are seconds since local midnight, can exceed 86,400 for overnight calls, and use `null` for an unavailable event. Register an additional change in `timetableChanges`, or give an additional route a navigation link.
 4. Check both directions, the three day types, the train totals, and a sample of arrival, departure, and stop-time differences against the source data before publishing.
 
 Entur’s open feeds require no private API key. Optional requests to [Entur's Journey Planner v3](https://developer.entur.no/docs/open-services/journey-planner#authentication) use the public `ET-Client-Name: prebenlm-timetables` application identifier. Keep raw downloads, personal TRMNL settings, and any credentials outside the published files.
