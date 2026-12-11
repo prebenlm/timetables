@@ -12,7 +12,7 @@ button, select { cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
 a { color: inherit; text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid #469885; outline-offset: 3px; }
-h1, h2, p { margin: 0; }
+h1, h2, h3, p { margin: 0; }
 .shell { width: min(1240px, 100% - 64px); margin-inline: auto; }
 .hero { background: var(--deep); color: #f4f9f6; padding-bottom: 24px; }
 .masthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 16px 0; border-bottom: 1px solid #ffffff29; font-size: .89rem; font-weight: 650; }
@@ -56,6 +56,13 @@ button:hover:not(:disabled), select:hover { border-color: var(--accent); }
 .key { display: inline-grid; place-items: center; width: 14px; height: 12px; border-radius: 3px; font: 700 .75rem/1 var(--sans); }
 .key.planned { border: 1px dashed var(--plan); }
 .key.observed { background: var(--accent); }
+.selected-train { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 7px 24px; padding: 10px 12px; margin: 4px 0; border: 1px solid #ffffff2e; border-radius: 8px; background: #ffffff09; }
+.selected-train h3, #selected-train-delay { font-size: .96rem; font-weight: 700; }
+.selected-train-progress { text-align: right; }
+#selected-train-delay { font-variant-numeric: tabular-nums; }
+#selected-train-delay[data-status="delayed"] { color: var(--delay); }
+#selected-train-delay[data-status="cancelled"] { color: var(--cancel); }
+#selected-train-route, #selected-train-source { color: #cee2db; font-size: .81rem; }
 .disruption-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 6px; }
 #disruption { font-size: .85rem; color: #f4dcc0; }
 main { margin-top: 18px; }
@@ -93,6 +100,7 @@ footer p + p { margin-top: 7px; }
   .stations li::before, .stations li::after { top: -3px; left: 19px; }
   .stations li::after { top: -3px; left: 99px; }
   .marker { left: calc(var(--track) + var(--lane)); top: var(--position); }
+  .selected-train-progress { text-align: left; }
   .inspector-head label { width: 100%; }
   th, td { padding-inline: 4px; font-size: .76rem; }
   tbody th { white-space: normal; }

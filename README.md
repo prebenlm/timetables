@@ -14,6 +14,8 @@ Open `index.html` in a browser for local preview. The timetable data is embedded
 
 The replay compares the aimed timetable and reported stop times in [Entur’s Realtime Archive](https://realtime-archive.entur.org/). It uses actual arrival and departure fields and explicit whole-journey or stop cancellations. The archive can omit trains removed from the timetable ahead of time, so the replay covers the journeys Entur archived. Replacement buses appear in the stop-time selector. A recorded train moves between stops only when both ends of that leg have reported times.
 
+Select a train to see its route and delay below the diagram as the replay advances. The panel identifies recorded stop times and estimates between stops. An estimate compares the recorded and scheduled times at the same fraction of a leg.
+
 The archive endpoint is the one used by Entur’s explorer. The page retrieves one line at a time, batches journey queries, and keeps results in memory for the visit. No scheduled job or credentials are required.
 
 ## Add a railway or comparison

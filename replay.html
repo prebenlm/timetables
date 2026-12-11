@@ -70,6 +70,16 @@
             <span><i class="key delayed" aria-hidden="true"></i> Delayed</span>
             <span><i class="key cancelled" aria-hidden="true">×</i> Cancelled</span>
           </div>
+          <section class="selected-train" id="selected-train" aria-labelledby="selected-train-title">
+            <div>
+              <h3 id="selected-train-title"></h3>
+              <p id="selected-train-route"></p>
+            </div>
+            <div class="selected-train-progress">
+              <p id="selected-train-delay"></p>
+              <p id="selected-train-source"></p>
+            </div>
+          </section>
           <div class="disruption-bar">
             <button type="button" id="next">Next disruption</button>
             <p id="disruption" aria-live="polite"></p>

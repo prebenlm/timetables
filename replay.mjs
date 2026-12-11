@@ -19,7 +19,7 @@ const stopName = name => name.replace(/ stasjon$/i, "");
 const departure = train => train.firstDeparture ?? train.stops[0]?.plannedDeparture ?? train.stops[0]?.plannedArrival ?? null;
 const byTime = (a, b) => a.time - b.time;
 const cache = new Map();
-let request, frame, previousFrame, replay, time, lastJump, selected, displayedSecond, previousDisruption;
+let request, frame, previousFrame, replay, time, lastJump, selected, recordedEvents, displayedSecond, previousDisruption;
 
 $("service-date").textContent = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC", dateStyle: "full"
@@ -43,6 +43,14 @@ function trainName(train) {
   return (train.bus ? "Bus " : "") + train.number;
 }
 
+function routeName(train) {
+  const first = train.stops[0];
+  const last = train.stops.at(-1);
+  if (!first) return "";
+  if (first.station === last.station) return stopName(first.name);
+  return stopName(first.name) + "–" + stopName(last.name);
+}
+
 function makePositions(trains, line) {
   const available = new Set(trains.filter(train => !train.bus).flatMap(train => train.stops.map(stop => stopName(stop.name))));
   const route = (west[line] ?? coast).split("|").filter(name => available.has(name));
@@ -60,47 +68,68 @@ function makePositions(trains, line) {
   return positions;
 }
 
-function movement(train, positions, mode) {
-  const actual = mode === "observed";
+function timeline(train, actual) {
   const arrival = actual ? "actualArrival" : "plannedArrival";
   const departure = actual ? "actualDeparture" : "plannedDeparture";
-  const stops = train.stops.map(stop => ({
-    ...stop, position: positions.get(stopName(stop.name)),
-    arrival: stop[arrival], departure: stop[departure],
-    arrivalDelay: stop.plannedArrival == null || stop.actualArrival == null ? null : stop.actualArrival - stop.plannedArrival,
-    departureDelay: stop.plannedDeparture == null || stop.actualDeparture == null ? null : stop.actualDeparture - stop.plannedDeparture
-  }));
   const segments = [];
-  for (const [index, stop] of stops.entries()) {
-    if (stop.position == null) continue;
-    const at = stop.arrival ?? stop.departure;
-    const until = stop.departure ?? stop.arrival;
-    const next = stops[index + 1];
+  for (const [index, stop] of train.stops.entries()) {
+    const at = stop[arrival] ?? stop[departure];
+    const until = stop[departure] ?? stop[arrival];
+    const next = train.stops[index + 1];
     if (at != null && until != null && at <= until) {
       const hold = at === until ? 30 : 0;
       segments.push({
-        from: at, to: until + hold, start: stop.position, end: stop.position,
-        delay: stop.arrival != null ? stop.arrivalDelay : stop.departureDelay,
-        cancelled: stop.cancelled
+        from: at, to: until + hold, stop, event: stop[arrival] != null ? eventTypes[0] : eventTypes[1]
       });
     }
-    if (stop.departure != null && next?.position != null && next.arrival != null && stop.departure < next.arrival) {
-      segments.push({
-        from: stop.departure, to: next.arrival, start: stop.position, end: next.position,
-        delay: stop.departureDelay, cancelled: false
-      });
+    if (stop[departure] != null && next?.[arrival] != null && stop[departure] < next[arrival]) {
+      segments.push({from: stop[departure], to: next[arrival], stop, next});
     }
   }
+  return segments;
+}
+
+function activeSegment(segments, at) {
+  const activeNow = segment => segment.from <= at && at <= segment.to;
+  return segments.find(segment => !segment.next && segment.stop.cancelled && activeNow(segment)) ??
+    segments.findLast(activeNow);
+}
+
+function fractionThrough(segment, at) {
+  return segment.to > segment.from ? (at - segment.from) / (segment.to - segment.from) : 0;
+}
+
+function offsetAt(stop, {planned, actual}) {
+  return stop[planned] == null || stop[actual] == null ? null : stop[actual] - stop[planned];
+}
+
+function delayAt(segment, at) {
+  const {stop, next, event, from, to} = segment;
+  if (!next) return offsetAt(stop, event);
+  const start = offsetAt(stop, eventTypes[1]);
+  const end = offsetAt(next, eventTypes[0]);
+  if (at === from) return start;
+  if (at === to) return end;
+  if (start == null || end == null || next.plannedArrival < stop.plannedDeparture) return null;
+  // Compare the timetable and recorded times at the same fraction of the leg.
+  return Math.round(start + (end - start) * fractionThrough(segment, at));
+}
+
+function movement(train, positions, mode, track) {
+  const positionOf = stop => positions.get(stopName(stop.name));
+  const segments = track.map(segment => ({
+    ...segment, start: positionOf(segment.stop), end: positionOf(segment.next ?? segment.stop)
+  })).filter(segment => segment.start != null && segment.end != null);
   if (!segments.length) return null;
-  const start = stops.find(stop => stop.position != null)?.position;
-  const end = stops.findLast(stop => stop.position != null)?.position;
+  const start = positionOf(train.stops.find(stop => positionOf(stop) != null));
+  const end = positionOf(train.stops.findLast(stop => positionOf(stop) != null));
   const direction = end < start ? -1 : 1;
-  const label = (actual ? "Recorded" : "Timetable") + " · Train " + train.number;
+  const label = (mode === "observed" ? "Recorded" : "Timetable") + " · Train " + train.number;
   const button = element("button", (direction < 0 ? "← " : "→ ") + train.number, "marker " + mode);
   button.type = "button";
   button.hidden = true;
   button.style.setProperty("--lane", direction * 13 + "px");
-  button.setAttribute("aria-controls", "stop-times");
+  button.setAttribute("aria-controls", "selected-train stop-times");
   button.addEventListener("click", () => selectTrain(train));
   return {train, button, label, direction, segments};
 }
@@ -160,20 +189,20 @@ function render() {
         replay.events.length ? "No reported disruption yet at this time." : "No delays or cancellations reported for this line.";
     }
     $("next").disabled = latest >= replay.events.length - 1;
+    renderTrainProgress(second);
   }
   for (const {train, button, label, direction, segments} of replay.markers) {
-    const activeNow = segment => segment.from <= time && time <= segment.to;
-    const active = segments.find(segment => segment.cancelled && activeNow(segment)) ?? segments.findLast(activeNow);
+    const active = activeSegment(segments, time);
     button.hidden = !active;
     if (!active) continue;
-    const fraction = active.from === active.to ? 0 : (time - active.from) / (active.to - active.from);
-    const position = active.start + (active.end - active.start) * fraction;
+    const position = active.start + (active.end - active.start) * fractionThrough(active, time);
     button.style.setProperty("--position", position * 100 + "%");
-    const delayed = button.classList.contains("observed") && active.delay > 0;
-    const cancelled = train.cancelled || active.cancelled;
+    const delay = button.classList.contains("observed") ? delayAt(active, second) : null;
+    const delayed = delay > 0;
+    const cancelled = train.cancelled || (!active.next && active.stop.cancelled);
     button.classList.toggle("delayed", delayed);
     button.classList.toggle("cancelled", cancelled);
-    const description = label + (cancelled ? " · Cancelled" : delayed ? " · " + delayText(active.delay) : "");
+    const description = label + (cancelled ? " · Cancelled" : delayed ? " · " + delayText(delay) : "");
     if (button.title !== description) {
       button.title = description;
       button.setAttribute("aria-label", description);
@@ -181,6 +210,72 @@ function render() {
     }
     button.setAttribute("aria-pressed", String(train === selected));
   }
+}
+
+function timingLabel(delay) {
+  if (delay == null) return "Delay unknown";
+  if (delay === 0) return "On time";
+  const duration = delayText(delay).slice(1);
+  return duration + (delay > 0 ? " late" : " early");
+}
+
+function recordedProgress({stop, event, time}) {
+  const planned = stop[event.planned];
+  return {
+    delay: offsetAt(stop, event),
+    source: "Recorded " + event.label + " at " + stopName(stop.name) + " · " + clock(time) +
+      (planned == null ? "" : " (scheduled " + clock(planned) + ")")
+  };
+}
+
+function trainProgress(at) {
+  const {planned, observed} = replay.timelines.get(selected);
+  const scheduled = activeSegment(planned, at);
+  const current = activeSegment(observed, at);
+  const last = recordedEvents.findLast(event => event.time <= at);
+  if (selected.cancelled) return {cancelled: true, source: "Whole journey cancelled in Entur’s archive"};
+  if (scheduled && !scheduled.next && scheduled.stop.cancelled) {
+    return {cancelled: true, source: stopName(scheduled.stop.name) + " stop cancelled in Entur’s archive"};
+  }
+  if (last?.time === at) return recordedProgress(last);
+  if (current?.next) {
+    const delay = delayAt(current, at);
+    const leg = stopName(current.stop.name) + "–" + stopName(current.next.name);
+    if (delay != null) return {delay, source: "Estimated between stops · " + leg};
+  }
+  if (current?.event) {
+    return recordedProgress({stop: current.stop, event: current.event, time: current.from});
+  }
+  if (last && last.stop === selected.stops.at(-1)) return recordedProgress(last);
+  if (last) {
+    const {delay, source} = recordedProgress(last);
+    const suffix = delay == null ? "" : " · " + timingLabel(delay);
+    return {source: "Last report · " + source + suffix};
+  }
+  const start = departure(selected);
+  const station = selected.stops[0];
+  if (start != null && at < start) {
+    return {label: "Scheduled", source: "Departure " + clock(start) + (station ? " from " + stopName(station.name) : "")};
+  }
+  if (station?.plannedDeparture != null && station.actualDeparture != null &&
+      station.plannedDeparture < at && at < station.actualDeparture) {
+    const delay = at - station.plannedDeparture;
+    return {
+      delay, label: "At least " + timingLabel(delay),
+      source: "Awaiting departure from " + stopName(station.name) + " · Scheduled " + clock(station.plannedDeparture)
+    };
+  }
+  return {source: "No recorded stop time at this point in the replay"};
+}
+
+function renderTrainProgress(at) {
+  const {delay, cancelled, label, source} = trainProgress(at);
+  const status = $("selected-train-delay");
+  const text = cancelled ? "Cancelled" : label ?? timingLabel(delay);
+  if (status.textContent !== text) status.textContent = text;
+  status.dataset.status = cancelled ? "cancelled" : delay > 0 ? "delayed" : "";
+  const note = $("selected-train-source");
+  if (note.textContent !== source) note.textContent = source;
 }
 
 function renderStops(train, activeIndex) {
@@ -216,16 +311,24 @@ function renderStops(train, activeIndex) {
 
 function selectTrain(train, activeIndex) {
   selected = train;
+  recordedEvents = train.stops.flatMap(stop => eventTypes
+    .filter(event => stop[event.actual] != null)
+    .map(event => ({stop, event, time: stop[event.actual]}))).sort(byTime);
+  $("selected-train-title").textContent = replay.line + " · " + (train.bus ? "Bus " : "Train ") + train.number;
+  $("selected-train-route").textContent = routeName(train);
   $("train").value = train.id;
   renderStops(train, activeIndex);
+  displayedSecond = null;
   render();
 }
 
 function showReplay(data, line) {
   const trains = [...data.trains].sort((a, b) => (departure(a) ?? Infinity) - (departure(b) ?? Infinity));
   const positions = makePositions(trains, line);
+  const timelines = new Map(trains.map(train => [train, {planned: timeline(train, false), observed: timeline(train, true)}]));
   const markers = trains.filter(train => !train.bus)
-    .flatMap(train => [movement(train, positions, "planned"), movement(train, positions, "observed")]).filter(Boolean);
+    .flatMap(train => Object.entries(timelines.get(train)).map(([mode, track]) => movement(train, positions, mode, track)))
+    .filter(Boolean);
   const events = trains.flatMap(disruptions).sort(byTime);
   const allTimes = trains.flatMap(train => [departure(train), ...train.stops.flatMap(stop =>
     [stop.plannedArrival, stop.plannedDeparture, stop.actualArrival, stop.actualDeparture])]).filter(value => value != null);
@@ -238,13 +341,12 @@ function showReplay(data, line) {
     full + " whole-journey and " + partial + " partial cancellations reported",
     data.withoutRecords ? data.withoutRecords + " journeys with no usable update" : ""
   ].filter(Boolean);
-  replay = {trains, markers, events, start: Math.min(0, ...allTimes), end: Math.max(dayLength, ...allTimes)};
+  replay = {line, trains, timelines, markers, events, start: Math.min(0, ...allTimes), end: Math.max(dayLength, ...allTimes)};
   $("markers").replaceChildren(...markers.map(marker => marker.button));
   $("coverage").textContent = coverage.join(" · ");
   $("train").replaceChildren(...trains.map(train => {
-    const route = [train.stops[0], train.stops.at(-1)].filter(Boolean).map(stop => stopName(stop.name)).join("–");
     const status = train.cancelled ? "Cancelled" : train.extra && !train.bus ? "Added journey" : "";
-    const option = element("option", [clock(departure(train)), trainName(train), route, status].filter(Boolean).join(" · "));
+    const option = element("option", [clock(departure(train)), trainName(train), routeName(train), status].filter(Boolean).join(" · "));
     option.value = train.id;
     return option;
   }));
